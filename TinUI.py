@@ -352,7 +352,35 @@ class BasicTinUI(Canvas):
             points, fill=fill, outline=outline, width=width, tags=tags
         )
 
+    def __tran_color(self, tran: str, border: str) -> str:
+        if tran:
+            return tran
+        color = str(border).strip()
+        if color.startswith("#") and len(color) == 7:
+            try:
+                r = int(color[1:3], 16)
+                g = int(color[3:5], 16)
+                b = int(color[5:7], 16)
+            except ValueError:
+                return "#01FF11"
+        else:  # 颜色名等其它写法，交由tkinter解析
+            try:
+                r, g, b = (v >> 8 for v in self.winfo_rgb(color))
+            except Exception:
+                return "#01FF11"
+        if b < 255:
+            b += 1
+        elif g < 255:
+            g += 1
+        elif r < 255:
+            r += 1
+        else:
+            r -= 1
+        return f"#{r:02x}{g:02x}{b:02x}"
+
     def __ui_toplevel(self, width, height, tran, focusout):
+        if not tran:  # 未指定透明色时的兜底色
+            tran = "#01FF11"
         top = Toplevel(self)
         top.withdraw()
         top.bind("<FocusOut>", focusout)
@@ -1333,7 +1361,7 @@ class BasicTinUI(Canvas):
         scrollbg="#f0f0f0",
         scrollcolor="#999999",
         scrollon="#89898b",
-        tran="#01FF11",
+        tran="",
         font=None,
         anchor="nw",
         command=None,
@@ -1475,7 +1503,9 @@ class BasicTinUI(Canvas):
         self.tag_bind(uid, "<Enter>", mousein)
         self.tag_bind(uid, "<Leave>", mouseout)
         wind = TinUINum()  # 记录数据
-        pickbox, bar = self.__ui_toplevel(width + 16, height, tran, unshow)
+        pickbox, bar = self.__ui_toplevel(
+            width + 16, height, self.__tran_color(tran, outline), unshow
+        )
         bar.__ui_polygon(
             ((13, 13), (x2 - x1 - 4, height - 12)), fill=bg, outline=bg, width=17
         )
@@ -2432,7 +2462,7 @@ class BasicTinUI(Canvas):
         onbg="#f5f5f5",
         online="#e5e5e5",
         cont=(("command", print), "-"),
-        tran="#01FF11",
+        tran="",
     ):  # 绘制菜单
         """cont格式
         (('名称',绑定的函数（至少接受event参数）),#常规格式
@@ -2543,7 +2573,7 @@ class BasicTinUI(Canvas):
                 menu.focus_set()
         font = font or self.__get_font()
         self.tag_bind(cid, bind, show, True)
-        menu, bar = self.__ui_toplevel(0, 0, tran, unshow)
+        menu, bar = self.__ui_toplevel(0, 0, self.__tran_color(tran, line), unshow)
         wind = TinUINum()  # 记录数据
         backs = []  # 按钮
         funcs = []  # 按钮函数接口
@@ -2640,7 +2670,7 @@ class BasicTinUI(Canvas):
         bg="#e7e7e7",
         outline="#3b3b3b",
         font=None,
-        tran="#01FF11",
+        tran="",
         delay=0,
         width=400,
         pos=None,
@@ -2673,7 +2703,9 @@ class BasicTinUI(Canvas):
 
         def first_create():  # 首次使用时创建
             nonlocal toti, bar, bbox, width, height
-            toti, bar = self.__ui_toplevel(0, 0, tran, hide_toti)
+            toti, bar = self.__ui_toplevel(
+                0, 0, self.__tran_color(tran, outline), hide_toti
+            )
             info = bar.create_text(
                 (10, 10), text=text, fill=fg, width=width, font=font, anchor="nw"
             )
@@ -6356,7 +6388,7 @@ class BasicTinUI(Canvas):
             ("season", 100),
         ),
         data=(("2022", "2023", "2024"), ("spring", "summer", "autumn", "winter")),
-        tran="#01FF11",
+        tran="",
         anchor="nw",
         command=None,
     ):  # 绘制滚动选值框
@@ -6580,7 +6612,9 @@ class BasicTinUI(Canvas):
         self.tag_bind(uid, "<Leave>", _mouseleave)
         self.tag_bind(uid, "<Button-1>", show)
         wind = TinUINum()  # 记录数据
-        picker, bar = self.__ui_toplevel(width, height, tran, unshow)
+        picker, bar = self.__ui_toplevel(
+            width, height, self.__tran_color(tran, outline), unshow
+        )
         bar.__ui_polygon(
             ((self.scale_value(13), self.scale_value(13)), (width - self.scale_value(13), height - self.scale_value(11))),
             fill=bg, outline=bg, width=self.TINUI_RADIUS_LARGE
@@ -6727,7 +6761,7 @@ class BasicTinUI(Canvas):
         font=None,
         cont=(("command", print), "-"),
         widget=True,
-        tran="#01FF11",
+        tran="",
         anchor="nw",
     ):  # 绘制按钮展开菜单
         # Segoe Fluent Icons x右侧展开\uE76B \uE76C，y下方展开\uE70D \uE70E，默认y

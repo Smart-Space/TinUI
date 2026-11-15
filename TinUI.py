@@ -629,31 +629,29 @@ class BasicTinUI(Canvas):
         command=None,
         anchor="nw",
     ):  # 绘制复选框
-        def button_in(event):
-            if self.itemcget(check, "fill") == onbg:
+        def button_in(_):
+            if stateinfo:  # 已选中时保持提示色不变
                 pass
             else:
                 self.itemconfig(check, fill=activebg)
                 self.itemconfig(outl, fill=activefg)
 
-        def button_out(event):
-            if self.itemcget(check, "fill") == onbg:
+        def button_out(_):
+            if stateinfo:
                 pass
             else:
                 self.itemconfig(check, fill=bg)
                 self.itemconfig(outl, fill=fg)
 
-        def go_func(event):
+        def go_func(_):
             nonlocal stateinfo
             if not stateinfo:
-                self.itemconfig(check, fill=onbg)
-                self.itemconfig(outl, fill=onfg)
-                self.itemconfig(state, state="normal")
+                self.itemconfig(check, fill=onfg)
+                self.itemconfig(onsign, state="normal")
                 stateinfo = True
             else:
                 self.itemconfig(check, fill=bg)
-                self.itemconfig(outl, fill=fg)
-                self.itemconfig(state, state="hidden")
+                self.itemconfig(onsign, state="hidden")
                 stateinfo = False
             if command != None:
                 command(stateinfo)
@@ -675,13 +673,13 @@ class BasicTinUI(Canvas):
             self.itemconfig(checkbutton, state="disable", fill=fg)
             self.itemconfig(checkname, state="disable")
             if not stateinfo:  # 因为上面设置了checkname三个子元素，标识符会自动显示
-                self.itemconfig(state, state="hidden")
+                self.itemconfig(onsign, state="hidden")
 
         def active():
             self.itemconfig(checkbutton, state="normal", fill=fontfg)
             self.itemconfig(checkname, state="normal")
             if not stateinfo:
-                self.itemconfig(state, state="hidden")
+                self.itemconfig(onsign, state="hidden")
         font = font or self.__get_font()
         stateinfo = False  # 是否勾选
         checkbutton = self.create_text(
@@ -696,6 +694,14 @@ class BasicTinUI(Canvas):
         font_size = str(int(self.__get_text_size(checkbutton)) + 2)  # 字体大小
         self.move(checkbutton, dic + 5, 0)
         checkname = f"{uid}checkname"
+        check = self.create_text(
+            (midx, midy),
+            text="\ue73b",
+            anchor="center",
+            font="{Segoe Fluent Icons} " + font_size,
+            fill=bg,
+            tags=(uid, checkname),
+        )
         outl = self.create_text(
             (midx, midy),
             text="\ue739",
@@ -704,24 +710,16 @@ class BasicTinUI(Canvas):
             fill=fg,
             tags=(uid, checkname),
         )  # 外围边框
-        check = self.create_text(
+        onsign = self.create_text(
             (midx, midy),
-            text="\ue73b",
+            text="\ue73d",
             anchor="center",
             font="{Segoe Fluent Icons} " + font_size,
-            fill=bg,
-            tags=(uid, checkname),
-        )  # 标识符内部元素
-        state = self.create_text(
-            (midx, midy),
-            text="\ue73e",
-            anchor="center",
-            font="{Segoe Fluent Icons} " + font_size,
-            fill=onfg,
+            fill=onbg,
             state="hidden",
             tags=(uid, checkname),
-        )  # 勾选标识符
-        self.tkraise(state)
+        )  # 选中标识符
+        self.tkraise(onsign)
         self.tag_bind(uid, "<Enter>", button_in)
         self.tag_bind(uid, "<Leave>", button_out)
         self.tag_bind(uid, "<Button>", go_func)

@@ -81,7 +81,7 @@ def _build_demo(ui: BasicTinUI, theme_, title: str, width: int):
     theme.add_pipspager(end(), num=5)
 
     ntb = theme.add_notebook(end(), width=width - 20, height=200)[-2]
-    for i in range(1, 4):
+    for i in range(1, 6):
         ntb.addpage("test" + str(i), "t" + str(i))
     ntvdict = ntb.getvdict()
     num = 1

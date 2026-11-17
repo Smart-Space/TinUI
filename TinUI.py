@@ -4366,6 +4366,12 @@ class BasicTinUI(Canvas):
         scrollcolor="#999999",
         scrollon="#89898b",
         anchor="nw",
+        buttonfg="#8a8a8a",
+        buttonbg="#f9f9f9",
+        buttonactivefg="#5f5f5f",
+        buttonactivebg="#f9f9f9",
+        buttononfg="#5f5f5f",
+        buttononbg="#f9f9f9",
     ):  # 绘制标签栏视图
         def __onenter(flag):
             if flag == nowpage:
@@ -4401,14 +4407,61 @@ class BasicTinUI(Canvas):
             if newfunction != None:
                 newfunction()
 
+        tabpad = self.scale_value(4)
+        tabgap = self.scale_value(3)
+        halfstroke = self.TINUI_RADIUS_SMALL / 2
+        newpad = self.scale_value(2)
+
+        def __scroll_page(sign):
+            first, last = tbu.xview()
+            distance = last - first
+            if distance <= 0:
+                return
+            scrofuncs.moveto(first + sign * distance)
+
+        def __update_tabbar():
+            nonlocal tabwidth, scrox
+            bbox = tbu.bbox("all")
+            if bbox == None:
+                content = 0
+            else:
+                content = bbox[2] - bbox[0]
+            over = content > width
+            newwidth = width
+            if over:
+                newwidth = max(width - btnarea * 2, self.scale_value(40))
+            if newwidth != tabwidth:
+                tabwidth = newwidth
+                self.itemconfig(tbuid, width=tabwidth)
+            newx = tabx0 + (btnarea if over else 0)
+            self.coords(tbuid, newx, taby)
+            if over:
+                self.itemconfig(leftbutton, state="normal")
+                self.itemconfig(rightbutton, state="normal")
+                self.__auto_anchor(
+                    leftbutton, (tabx0 + btnwidth, tabcentery), "e"
+                )
+                self.__auto_anchor(
+                    rightbutton, (tabx0 + width - btnwidth, tabcentery), "w"
+                )
+            else:
+                self.itemconfig(leftbutton, state="hidden")
+                self.itemconfig(rightbutton, state="hidden")
+            newscrox = newx + self.scale_value(4)
+            scroitem.move(newscrox - scrox, 0, tabwidth - self.scale_value(8))
+            scrox = newscrox
+            if bbox != None:
+                tbu.config(scrollregion=bbox)
+
         def addpage(
             title: str, flag=None, scrollbar: bool = False, cancancel: bool = True
         ):  # 创建页面
             nonlocal npx
-            if tbu.bbox(labeluid) == None:
-                endx = self.scale_value(3)
+            if len(flaglist) == 0:
+                endx = tabpad + self.scale_value(3)
             else:
-                endx = tbu.bbox(labeluid)[2] + self.scale_value(3)
+                lastcoord = tbu.coords(tbdict[flaglist[-1]][2])
+                endx = round(lastcoord[2] + halfstroke) + tabgap + tabpad
             titleu = tbu.create_text(
                 (endx, self.scale_value(6)), text=title, fill=fg, font=font, anchor="nw", tags=labeluid
             )  # 标题
@@ -4424,10 +4477,13 @@ class BasicTinUI(Canvas):
                 tags=labeluid,
             )  # 页面删除按钮文本
             tbbbox = tbu.bbox(titleu)
+            cbbbox = tbu.bbox(cb)
             if cancancel == False:
                 tbu.itemconfig(cb, state="hidden")
+            left = endx - tabpad + halfstroke
+            right = cbbbox[2] + tabpad - halfstroke
             bu = tbu.__ui_polygon(
-                ((endx + self.scale_value(2), tbbbox[1]), (cbx + self.scale_value(13), tbbbox[3])),
+                ((left, tbbbox[1]), (right, tbbbox[3])),
                 fill=bg,
                 outline=bg,
                 width=self.TINUI_RADIUS_SMALL,
@@ -4435,9 +4491,10 @@ class BasicTinUI(Canvas):
             )
             tbu.lower(bu)
             # 移动newpageuid
-            npmovex = cbx + self.scale_value(20) - npx
+            npxnew = round(right + halfstroke) + tabgap - newpad + halfstroke
+            npmovex = npxnew - npx
             tbu.move(newpageuid, npmovex, 0)
-            npx = cbx + self.scale_value(20)
+            npx = npxnew
             if flag == None:
                 flag = "flag" + str(titleu)
             if scrollbar:
@@ -4469,12 +4526,7 @@ class BasicTinUI(Canvas):
             page.set_scale(self.TINUISCALE)
             uixml = TinUIXml(page)
             page.bind("<Destroy>", lambda _: self.__delete_uixml(uixml))
-            bbox = tbu.bbox("all")
-            if bbox and bbox[2] - bbox[0] > width:
-                self.itemconfig(scro[-1], state="normal")
-            else:
-                self.itemconfig(scro[-1], state="hidden")
-            tbu.config(scrollregion=bbox)
+            __update_tabbar()
             vdict[flag] = (page, uixml, uiid)
             tbdict[flag] = (titleu, cb, bu)
             flaglist.append(flag)
@@ -4500,8 +4552,9 @@ class BasicTinUI(Canvas):
 
         def deletepage(flag):  # 删除页面
             nonlocal nowpage, npx
-            wbbox = tbu.bbox(tbdict[flag][2])
-            w = wbbox[2] - wbbox[0] - self.scale_value(1)
+            tcoord = tbu.coords(tbdict[flag][0])
+            coord = tbu.coords(tbdict[flag][2])
+            w = round(coord[2] + halfstroke) + tabgap + tabpad - tcoord[0]
             for i in tbdict[flag]:
                 tbu.delete(i)
             self.delete(vdict[flag][2])
@@ -4527,12 +4580,7 @@ class BasicTinUI(Canvas):
             del tbdict[flag]
             del vdict[flag]
             del flaglist[index]
-            bbox = tbu.bbox("all")
-            if bbox and bbox[2] - bbox[0] > width:
-                self.itemconfig(scro[-1], state="normal")
-            else:
-                self.itemconfig(scro[-1], state="hidden")
-            tbu.config(scrollregion=bbox)
+            __update_tabbar()
 
         def getuis(flag):  # 获取对应窗口
             return vdict[flag]
@@ -4553,8 +4601,7 @@ class BasicTinUI(Canvas):
                 tbu.itemconfig(newpageuid, state="normal")
             if not can:
                 tbu.itemconfig(newpageuid, state="hidden")
-            bbox = tbu.bbox("all")
-            tbu.config(scrollregion=bbox)
+            __update_tabbar()
 
         def newtitle(flag, title_text=""):  # 重设标题
             nonlocal npx
@@ -4575,39 +4622,25 @@ class BasicTinUI(Canvas):
             )
             tbu.move(movename, movex, 0)  # 移动其它标题
             tbu.dtag(movename)
-            scale_6 = self.scale_value(6)
-            pyo_t = (
-                pyo_bbox[0] + scale_6,
-                pyo_bbox[1] + scale_6,
-                pyo_bbox[2] + movex - scale_6,
-                pyo_bbox[1] + scale_6,
-                pyo_bbox[2] + movex - scale_6,
-                pyo_bbox[3] - scale_6,
-                pyo_bbox[0] + scale_6,
-                pyo_bbox[3] - scale_6,
-            )
-            tbu.coords(pyo, pyo_t)  # 调整背景
+            # 调整背景
+            pyo_t = tbu.coords(pyo)
+            pyo_t[2] += movex
+            pyo_t[4] += movex
+            tbu.coords(pyo, pyo_t)
             tbu.move(cb, movex, 0)
             tbu.itemconfig(title, text=title_text)  # 修改标题
             tbu.itemconfig(newpageuid, state=newpustate)  # 恢复样式
             npx += movex
-            bbox = tbu.bbox("all")
-            if bbox and bbox[2] - bbox[0] > int(tbu.cget("width")):
-                self.itemconfig(scro[-1], state="normal")
-            else:
-                self.itemconfig(scro[-1], state="hidden")
-            tbu.config(scrollregion=bbox)
+            __update_tabbar()
 
         def __layout(x1, y1, x2, y2, expand=False):
-            nonlocal width, height
+            nonlocal width, height, tabx0, taby, tabcentery, scrox
             if not expand:
                 dx, dy = self.__auto_layout(uid, (x1, y1, x2, y2), anchor)
-                scroitem.move(dx, dy, width)
             else:
                 dx, dy = self.__auto_layout(uid, (x1, y1, x2, y2), "nw")
                 width = x2 - x1 - self.scale_value(12)
-                height = y2 - y1 - self.scale_value(50)
-                scroitem.move(dx, dy, width)
+                height = y2 - y1 - self.scale_value(40)
                 self.itemconfig(tbuid, width=width)
                 for i in vdict.values():
                     self.itemconfig(i[-1], width=width + self.scale_value(4), height=height)
@@ -4615,21 +4648,25 @@ class BasicTinUI(Canvas):
                 coord[2] = coord[4] = x2 - self.scale_value(8)
                 coord[5] = coord[7] = y2 - self.scale_value(8)
                 self.coords(back, coord)
-                bbox = tbu.bbox("all")
-                if bbox and bbox[2] - bbox[0] > width:
-                    self.itemconfig(scro[-1], state="normal")
-                else:
-                    self.itemconfig(scro[-1], state="hidden")
-                tbu.config(scrollregion=bbox)
+            tabx0 += dx
+            taby += dy
+            tabcentery += dy
+            scrox += dx
             viewpos[0] += dx
             viewpos[1] += dy
+            __update_tabbar()
 
+        tabx0 = pos[0] + self.scale_value(2)
+        taby = pos[1] + self.scale_value(2)
+        tabheight = self.scale_value(30)
+        tabcentery = taby + tabheight / 2
+        tabwidth = width
         tbu = BasicTinUI(self, bg=color)
         tbu.TINUIFONT = self.TINUIFONT
         tbu.TINUIFONTSIZE = self.TINUIFONTSIZE
         tbu.set_scale(self.TINUISCALE)
         tbuid = self.create_window(
-            (pos[0] + self.scale_value(2), pos[1] + self.scale_value(2)), window=tbu, width=width, height=self.scale_value(30), anchor="nw"
+            (tabx0, taby), window=tbu, width=width, height=tabheight, anchor="nw"
         )
         # self.windows.append(tbu)
         uid = TinUIString(f"notebook-{tbuid}")
@@ -4637,28 +4674,74 @@ class BasicTinUI(Canvas):
         movename = "movetags"  # 更改标题时整体移动的临时名称
         self.addtag_withtag(uid, tbuid)
         scro = self.add_scrollbar(
-            (pos[0] + self.scale_value(5), pos[1] + self.scale_value(32)),
+            (tabx0 + self.scale_value(4), tabcentery),
             tbu,
-            height=width - self.scale_value(10),
+            height=width - self.scale_value(8),
             direction="x",
             bg=scrollbg,
             color=scrollcolor,
             oncolor=scrollon,
         )
         scroitem = scro[-1]
+        scrofuncs = scro[4]
         self.addtag_withtag(uid, scroitem)
-        barheight = self.bbox(scroitem)[3]
+        self.itemconfig(scroitem, state="hidden")
+        scrox = tabx0 + self.scale_value(4)
         # 新的backpos横纵坐标集向内缩小3单位
         back = self.__ui_polygon(
-            ((pos[0] + self.scale_value(8), pos[1] + self.scale_value(6)), (pos[0] + width, barheight + height - self.scale_value(3))),
+            ((pos[0] + self.scale_value(8), pos[1] + self.scale_value(6)), (pos[0] + width, taby + tabheight + height - self.scale_value(3))),
             outline=color,
             fill=color,
             width=self.TINUI_RADIUS_LARGE,
             tags=uid,
         )
         self.tkraise(tbuid)
-        self.tkraise(scroitem)
-        viewpos = [pos[0] + self.scale_value(2), barheight + self.scale_value(2)]
+        # 左右翻页按钮（标签内容溢出时才显示）
+        leftbutton = self.add_button2(
+            (tabx0, tabcentery),
+            "",
+            " \uedd9 ",
+            font="{Segoe Fluent Icons} 8",
+            fg=buttonfg,
+            bg=buttonbg,
+            line=buttonbg,
+            linew=0,
+            activefg=buttonactivefg,
+            activebg=buttonactivebg,
+            activeline=buttonactivebg,
+            onfg=buttononfg,
+            onbg=buttononbg,
+            online=buttononbg,
+            command=lambda _: __scroll_page(-1),
+            anchor="e",
+        )[-1]
+        rightbutton = self.add_button2(
+            (tabx0 + width, tabcentery),
+            "",
+            " \uedda ",
+            font="{Segoe Fluent Icons} 8",
+            fg=buttonfg,
+            bg=buttonbg,
+            line=buttonbg,
+            linew=0,
+            activefg=buttonactivefg,
+            activebg=buttonactivebg,
+            activeline=buttonactivebg,
+            onfg=buttononfg,
+            onbg=buttononbg,
+            online=buttononbg,
+            command=lambda _: __scroll_page(1),
+            anchor="w",
+        )[-1]
+        self.addtag_withtag(uid, leftbutton)
+        self.addtag_withtag(uid, rightbutton)
+        btnbbox = self.bbox(leftbutton)
+        btnwidth = btnbbox[2] - btnbbox[0]
+        btnarea = btnwidth + self.scale_value(4)
+        self.itemconfig(leftbutton, state="hidden")
+        self.itemconfig(rightbutton, state="hidden")
+        self.tkraise(tbuid)
+        viewpos = [pos[0] + self.scale_value(2), taby + tabheight + self.scale_value(2)]
         nowpage = ""
         vdict = {}  # ui,uixml,uiid
         tbdict = {}  # title,cb,pyo
@@ -4690,14 +4773,17 @@ class BasicTinUI(Canvas):
         tbu.tag_bind(newpagetext, "<Enter>", __onnpin)
         tbu.tag_bind(newpagetext, "<Leave>", __onnpleave)
         tbu.tag_bind(newpagetext, "<Button-1>", __onnpclick)
-        bbox = tbu.bbox("all")
-        tbu.config(scrollregion=bbox)
-        del nptbbox, bbox
+        __update_tabbar()
+        del nptbbox
         dx, dy = self.__auto_anchor(uid, pos, anchor)
-        scroitem.move(dx, dy, width)
+        tabx0 += dx
+        taby += dy
+        tabcentery += dy
+        scrox += dx
         viewpos[0] += dx
         viewpos[1] += dy
         del dx, dy
+        __update_tabbar()
         # 新页面按钮完成创建
         notebook = TinUINum
         notebook.addpage = addpage
@@ -7973,6 +8059,8 @@ if __name__ == "__main__":
         num = 1
         for i in ntvdict:
             uxml = ntvdict[i][1]  # tinuixml
+            ui = uxml.ui
+            ui.config(bg='#f3f3f3')
             xml = f"""
     <tinui><line><button text='这是第{num}个BasicTinUI组件' command='print'></button></line>
     <line><label text='TinUI的标签栏视图'></label><label text='每个都是单独页面'></label></line>

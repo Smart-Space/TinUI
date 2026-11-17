@@ -293,6 +293,9 @@ class TinUIDark(TinUITheme):
                 'activefg':'#cfcfcf','activebg':'#2d2d2d',
                 'onfg':'#ffffff','onbg':'#282828',
                 'scrollbg':'#2e2e2e','scrollcolor':'#9f9f9f','scrollon':'#a0a0a0',
+                'buttonfg':'#cccccc','buttonbg':'#202020',
+                'buttonactivefg':'#cfcfcf','buttonactivebg':'#2d2d2d',
+                'buttononfg':'#cfcfcf','buttononbg':'#292929',
             },**kw})
 
     def add_ratingbar(self,pos,*arg,**kw):

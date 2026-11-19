@@ -11,6 +11,7 @@
 1. 改进checkbutton标识符
 2. 改进notebook翻页交互
 3. TinUIPanel与TinUITheme引入层级配色体系
+4. button添加响应按钮参数
 
 ==========6.40==========
 2026-11-13

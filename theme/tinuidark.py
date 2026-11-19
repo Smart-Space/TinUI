@@ -130,6 +130,7 @@ class TinUIDark(TinUITheme):
                 'fg':self.color_white,'bg':ctl[0],
                 'activefg':'#e8e8e8','activebg':ctl[1],
                 'line':self.control_line,'linew':1,'activeline':self.control_line,
+                'onfg':self.text_press,'onbg':ctl[2],'online':self.control_line,
             },**kw})
 
     def add_checkbutton(self,pos,*arg,**kw):

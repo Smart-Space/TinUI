@@ -598,6 +598,9 @@ class BasicTinUI(Canvas):
         activefg="black",
         activebg="#999999",
         activeline="#7a7a7a",
+        onfg="black",
+        onbg="#7a7a7a",
+        online="#5a5a5a",
         font=None,
         minwidth=0,
         maxwidth=0,
@@ -605,17 +608,26 @@ class BasicTinUI(Canvas):
         anchor="nw",
     ):  # 绘制按钮
         def in_button(_):
+            nonlocal mouse_in
+            mouse_in = True
             self.itemconfig(back, fill=activebg, outline=activeline)
             self.itemconfig(button, fill=activefg)
 
         def out_button(_=None):
+            nonlocal mouse_in
+            mouse_in = False
             self.itemconfig(back, fill=bg, outline=line)
             self.itemconfig(button, fill=fg)
 
-        def on_click(event):
-            self.itemconfig(back, fill=activebg, outline=activebg)
-            self.itemconfig(button, fill=activefg)
-            self.after(500, out_button)
+        def on_click(_):
+            self.itemconfig(back, fill=onbg, outline=online)
+            self.itemconfig(button, fill=onfg)
+
+        def out_click(event):
+            if mouse_in:
+                in_button(event)
+            else:
+                out_button(event)
             if command:
                 command(event)
 
@@ -639,6 +651,7 @@ class BasicTinUI(Canvas):
             self.itemconfig(back, state="normal")
             out_button(None)
         font = font or self.__get_font()
+        mouse_in = False  # 鼠标是否在按钮上
         button = self.create_text(pos, text=text, fill=fg, font=font, anchor="nw")
         uid = TinUIString(f"button-{button}")
         self.itemconfig(button, tags=uid)
@@ -659,6 +672,7 @@ class BasicTinUI(Canvas):
             (x1, y1, x2, y2), fill=bg, outline=line, width=self.scale_value(linew), tags=uid
         )
         self.tag_bind(uid, "<Button-1>", on_click)
+        self.tag_bind(uid, "<ButtonRelease-1>", out_click)
         self.tag_bind(uid, "<Enter>", in_button)
         self.tag_bind(uid, "<Leave>", out_button)
         self.tkraise(button)

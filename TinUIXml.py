@@ -192,6 +192,7 @@ class TinUIXml:  # TinUI的xml渲染方式
         ("expandpanel", "verticalpanel", "horizonpanel", "cardpanel", "sash")
     )
     # 各面板标签允许的构造参数；数值只做类型转换，缩放交由面板内部完成
+    # level 缺省时按嵌套深度（根面板为 1），子面板依次 +1
     panel_attrs = {
         "expandpanel": ("padding", "min_width", "min_height", "bg", "bd", "line", "linew"),
         "verticalpanel": ("padding", "spacing", "min_width", "min_height", "bg", "bd", "line", "linew"),
@@ -455,6 +456,22 @@ class TinUIXml:  # TinUI的xml渲染方式
         value = value.strip()
         return float(value) if ("." in value or "e" in value.lower()) else int(value)
 
+    def __theme(self) -> Optional[TinUIThemeBase]:
+        return self.ui if isinstance(self.ui, TinUIThemeBase) else None
+
+    def __theme_layer_bg(self, level: int) -> str:
+        """向主题查询第 level 层的层背景色"""
+        theme = self.__theme()
+        if theme is None:
+            return ''
+        layer_bg = getattr(theme, 'layer_bg', None)
+        if not callable(layer_bg):
+            return ''
+        try:
+            return layer_bg(max(int(level) - 1, 0)) or ''
+        except Exception:
+            return ''
+
     def __panel_kwargs(self, elem, key):
         """提取面板构造参数。数值仅做类型转换，缩放由面板内部完成，避免二次缩放。"""
         kwargs = {}
@@ -494,7 +511,29 @@ class TinUIXml:  # TinUI的xml渲染方式
         index = int(elem.get("index", "-1"))
         return inner[0], size, min_size, weight, index
 
-    def __build_control(self, elem):
+    def __panel_level_of(self, elem, parent_level: int) -> int:
+        """解析面板的 level"""
+        raw = elem.get("level")
+        if raw is None:
+            return int(parent_level) + 1
+        try:
+            level = int(raw)
+        except ValueError:
+            raise ValueError(f"TinUIXml 面板布局：level 必须是整数，收到 {raw!r}") from None
+        if level < 0:
+            raise ValueError("TinUIXml 面板布局：level 不能为负数")
+        return level
+
+    def __panel_level_kwargs(self, elem, key, level: int):
+        """面板构造参数"""
+        kwargs = self.__panel_kwargs(elem, key)
+        if "bg" not in elem.attrib:
+            bg = self.__theme_layer_bg(level)
+            if bg:
+                kwargs["bg"] = bg
+        return kwargs
+
+    def __build_control(self, elem, level: Optional[int] = None):
         """在面板子树中创建一个普通控件，返回可作为面板子项的uid。"""
         attrib = dict(elem.attrib)
         attrib["pos"] = (0, 0)  # 实际位置由面板 update_layout 决定
@@ -502,7 +541,15 @@ class TinUIXml:  # TinUI的xml渲染方式
         add = getattr(self.ui, "add_" + elem.tag, None)
         if add is None:
             raise ValueError(f"TinUIXml 面板布局：未知控件标签 <{elem.tag}>")
-        tagall = add(**attrib)
+        theme = self.__theme()
+        if theme is not None and level is not None and hasattr(theme, 'push_layer_context'):
+            theme.push_layer_context(level)
+            try:
+                tagall = add(**attrib)
+            finally:
+                theme.pop_layer_context()
+        else:
+            tagall = add(**attrib)
         uid = tagall[-1] if isinstance(tagall, tuple) else tagall
         if not hasattr(uid, "layout"):
             raise ValueError(f"TinUIXml 面板布局：<{elem.tag}> 不支持作为面板子项")
@@ -512,15 +559,15 @@ class TinUIXml:  # TinUI的xml渲染方式
                 self.tags[name] = tagall
         return uid
 
-    def __build_item(self, elem, parent_panel):
+    def __build_item(self, elem, parent_panel, parent_level: int):
         if elem.tag in self.panel_tags:
-            return self.__build_panel(elem, parent_panel)
+            return self.__build_panel(elem, parent_panel, parent_level)
         if elem.tag in self.panel_flow_tags:
             raise ValueError(f"TinUIXml 面板布局暂不支持流式标签 <{elem.tag}>")
-        return self.__build_control(elem)
+        return self.__build_control(elem, parent_level)
 
-    def __build_panel(self, elem, parent_panel):
-        """递归构建面板节点；parent_panel 供 PanelSash 定位，可为 None。"""
+    def __build_panel(self, elem, parent_panel, parent_level: int = 0):
+        """递归构建面板节点；parent_panel 供 PanelSash 定位，可为 None；parent_level 为父面板层级（根面板为 0）。"""
         ExpandPanel, VerticalPanel, HorizonPanel, CardPanel, PanelSash = (
             self.__panel_classes()
         )
@@ -539,7 +586,8 @@ class TinUIXml:  # TinUI的xml渲染方式
             "horizonpanel": HorizonPanel,
             "cardpanel": CardPanel,
         }[tag]
-        panel = cls(self.realui, **self.__panel_kwargs(elem, tag))
+        level = self.__panel_level_of(elem, parent_level)
+        panel = cls(self.realui, **self.__panel_level_kwargs(elem, tag, level))
         children = list(elem)
         if tag == "expandpanel":
             if len(children) != 1:
@@ -547,11 +595,11 @@ class TinUIXml:  # TinUI的xml渲染方式
                     "TinUIXml 面板布局：<expandpanel> 必须且只能包含一个子项"
                 )
             inner, _, _, _, _ = self.__split_child(children[0])
-            panel.set_child(self.__build_item(inner, panel))
+            panel.set_child(self.__build_item(inner, panel, level))
             return panel
         for child_elem in children:
             inner, size, min_size, weight, index = self.__split_child(child_elem)
-            item = self.__build_item(inner, panel)
+            item = self.__build_item(inner, panel, level)
             if tag == "cardpanel":
                 panel.add_child(item, index=index)
             else:
@@ -594,7 +642,8 @@ class TinUIXml:  # TinUI的xml渲染方式
             "horizonpanel": HorizonPanel,
             "cardpanel": CardPanel,
         }[key]
-        panel = cls(self.realui, **self.__panel_kwargs(root, key))
+        root_level = self.__panel_level_of(root, 0)
+        panel = cls(self.realui, **self.__panel_level_kwargs(root, key, root_level))
         children = list(root)
         if key == "expandpanel":
             if len(children) != 1:
@@ -602,11 +651,11 @@ class TinUIXml:  # TinUI的xml渲染方式
                     "TinUIXml 面板布局：root='expand' 必须且只能包含一个子项"
                 )
             inner, _, _, _, _ = self.__split_child(children[0])
-            panel.set_child(self.__build_item(inner, panel))
+            panel.set_child(self.__build_item(inner, panel, root_level))
         else:
             for child_elem in children:
                 inner, size, min_size, weight, index = self.__split_child(child_elem)
-                item = self.__build_item(inner, panel)
+                item = self.__build_item(inner, panel, root_level)
                 if key == "cardpanel":
                     panel.add_child(item, index=index)
                 else:

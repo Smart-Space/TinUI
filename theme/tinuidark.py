@@ -19,17 +19,56 @@ class TinUIDark(TinUITheme):
     def __init__(self,ui:Union[TinUI,BasicTinUI],accent='#4CC2FF'):
         super().__init__(ui,'tinui-dark-theme')
         self.label='dark'
-        self.ui['background']='#202020'
-        self.set_accent_color(accent)
-        self.background_colors = [
-            '#2d2d2d',
-            '#202020',
-            '#1c1c1c',
-            '#2c2c2c',
-            '#282828'
+        # ===== 配色计算模型令牌 =====
+        self.solid_background_fill_color_base = '#202020'   # SolidBackgroundFillColorBase（不透明）
+        self.layer_fill_color_default = '#3c3c3c'           # LayerFillColorDefault
+        self.control_fill_color_default = '#ffffff'         # ControlFillColorDefault（按钮常态，0x0F）
+        self.control_fill_color_secondary = '#ffffff'       # ControlFillColorSecondary（按钮 Hover，0x15）
+        self.control_fill_color_tertiary = '#ffffff'        # ControlFillColorTertiary（按钮 Press，0x08）
+        self.layer_fill_color_alpha = 0.25                  # α=0.25
+        self.control_fill_color_default_alpha = 0x0F / 255  # ≈5.88%
+        self.control_fill_color_secondary_alpha = 0x15 / 255  # ≈8.24%
+        self.control_fill_color_tertiary_alpha = 0x08 / 255   # ≈3.14%
+        # ===== 共有颜色 =====
+        self.color_base = self.solid_background_fill_color_base          # #202020，画布基底
+        self.color_outer = self.adjust_color_lightness(self.color_base, -0.04)  # ≈ #1e1e1e，暗外框
+        self.color_layer = self.layer_bg(1)                              # #272727，一层
+        self.color_layer2 = self.layer_bg(2)                             # #2c2c2c，二层
+        self.color_white = '#ffffff'
+        self.color_black = '#000000'
+        self.panel_line = '#1d1d1d'      # 面板分割线
+        self.control_line = '#303030'    # 控件描边
+        self.text_dim = '#cfcfcf'        # 弱文本
+        self.text_gray = '#9a9a9a'       # 灰色文本/禁用前景
+        self.text_press = '#cecece'      # 按下文本
+        self.scroll_gray = '#9f9f9f'     # 滚动条滑块
+        self.scroll_on = '#a0a0a0'       # 滚动条滑块响应色
+        self.scroll_bg = '#2e2e2e'       # 滚动条轨道
+        self.list_active = '#383838'     # 菜单/列表项响应色
+        self.surface = '#2b2b2b'         # 表面（列表/标题）
+        self.hover_gray = '#2a2a2a'      # 响应色
+        self.hover_strong = '#373737'    # 强响应色
+        self.press_gray = '#343434'      # 按下色（菜单/选项）
+        self.press_soft = '#292929'      # 按下色（树/工具栏）
+        self.background_colors = [         # 面板层级：暗外框 + L0~L4
+            self.color_outer,
+            *(self.layer_bg(i) for i in range(5)),
         ]
-        self.panel_line = '#1d1d1d'
-    
+        self._ctl_rest, self._ctl_hover, self._ctl_press = self.control_colors(1)
+        self.ui['background'] = self.color_base
+        self.set_accent_color(accent)
+
+    def _ctl(self):
+        level = self.current_layer()
+        normal, hover, pressed = self.control_colors(level)
+        if not (normal and hover and pressed):
+            return self._ctl_rest, self._ctl_hover, self._ctl_press
+        return normal, hover, pressed
+
+    def _panel_bg(self, level):
+        level = max(0, min(int(level), len(self.background_colors) - 1))
+        return self.background_colors[level]
+
     def set_accent_color(self, accent):
         self.accent_color = accent
         self.accent_light = self.adjust_color_lightness(accent, 0.2)
@@ -42,89 +81,92 @@ class TinUIDark(TinUITheme):
     def add_expandpanel(self,level=1,*arg,**kw):
         return ExpandPanel(self.ui,*arg,**{
             **{
-                'bg':self.background_colors[level],
+                'bg':self._panel_bg(level),
                 'line':self.panel_line
             },**kw})
 
     def add_verticalpanel(self,level=1,*arg,**kw):
         return VerticalPanel(self.ui,*arg,**{
             **{
-                'bg':self.background_colors[level],
+                'bg':self._panel_bg(level),
                 'line':self.panel_line
             },**kw})
 
     def add_horizonpanel(self,level=1,*arg,**kw):
         return HorizonPanel(self.ui,*arg,**{
             **{
-                'bg':self.background_colors[level],
+                'bg':self._panel_bg(level),
                 'line':self.panel_line
             },**kw})
 
     def add_cardpanel(self,level=1,*arg,**kw):
         return CardPanel(self.ui,*arg,**{
             **{
-                'bg':self.background_colors[level],
+                'bg':self._panel_bg(level),
                 'line':self.panel_line
             },**kw})
 
     def add_panelsash(self,parent_panel,level=1,*arg,**kw):
         return PanelSash(parent_panel,*arg,**{
             **{
-                'bg':self.background_colors[level],
+                'bg':self._panel_bg(level),
                 'line':self.panel_line
             },**kw})
-    
+
     def add_title(self,pos,*arg,**kw):
         return self.ui.add_title(pos,*arg,**{
-            **{'fg':'#ffffff'},
+            **{'fg':self.color_white},
             **kw})
-    
+
     def add_paragraph(self,pos,*arg,**kw):
         return self.ui.add_paragraph(pos,*arg,**{
-            **{'fg':'#ffffff'},
+            **{'fg':self.color_white},
             **kw})
 
     def add_button(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_button(pos,*arg,**{
             **{
-                'fg':'#ffffff','bg':'#2d2d2d',
-                'activefg':'#e8e8e8','activebg':'#323232',
-                'line':'#303030','linew':1,'activeline':'#303030',
+                'fg':self.color_white,'bg':ctl[0],
+                'activefg':'#e8e8e8','activebg':ctl[1],
+                'line':self.control_line,'linew':1,'activeline':self.control_line,
             },**kw})
 
     def add_checkbutton(self,pos,*arg,**kw):
         return self.ui.add_checkbutton(pos,*arg,**{
             **{
-                'fontfg':'#ffffff','fg':'#989898','bg':'#1d1d1d',
-                'activefg':'#9E9E9E','activebg':'#2a2a2a',
+                'fontfg':self.color_white,'fg':'#989898','bg':self.panel_line,
+                'activefg':'#9E9E9E','activebg':self.hover_gray,
                 'onfg':'black','onbg':self.accent_color,
             },**kw})
 
     def add_label(self,pos,*arg,**kw):
         return self.ui.add_label(pos,*arg,**{
             **{
-                'fg':'#ffffff','bg':'#202020',
-                'outline':'#202020',
+                'fg':self.color_white,'bg':self.color_base,
+                'outline':self.color_base,
             },**kw})
 
     def add_entry(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_entry(pos,*arg,**{
             **{
-                'fg':'#ffffff','bg':'#2d2d2d',
-                'activefg':'#ffffff','activebg':'#323232',
-                'onfg':'#ffffff','onbg':'#1f1f1f',
-                'line':'#303030','activeline':'#303030',
-                'outline':'#9a9a9a','onoutline':self.accent_color,'insert':'#e0e0e0',
+                'fg':self.color_white,'bg':ctl[0],
+                'activefg':self.color_white,'activebg':ctl[1],
+                'onfg':self.color_white,'onbg':'#1f1f1f',
+                'line':self.control_line,'activeline':self.control_line,
+                'outline':self.text_gray,'onoutline':self.accent_color,'insert':'#e0e0e0',
             },**kw})
 
     def add_passwordbox(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_passwordbox(pos,*arg,**{
             **{
-                'fg':'#ffffff','bg':'#2d2d2d',
-                'activefg':'#ffffff','activebg':'#323232',
-                'onfg':'#ffffff','onbg':'#1f1f1f',
-                'line':'#303030','activeline':'#303030',
-                'outline':'#9a9a9a','onoutline':self.accent_color,'insert':'#e0e0e0',
+                'fg':self.color_white,'bg':ctl[0],
+                'activefg':self.color_white,'activebg':ctl[1],
+                'onfg':self.color_white,'onbg':'#1f1f1f',
+                'line':self.control_line,'activeline':self.control_line,
+                'outline':self.text_gray,'onoutline':self.accent_color,'insert':'#e0e0e0',
             },**kw})
 
     def add_separate(self,pos,*arg,**kw):
@@ -136,15 +178,16 @@ class TinUIDark(TinUITheme):
     def add_radiobutton(self,pos,*arg,**kw):
         return self.ui.add_radiobutton(pos,*arg,**{
             **{
-                'fg':'#f2f2f2','bg':'#2b2b2b',
-                'activefg':'#ffffff','activebg':'#373737',
+                'fg':'#f2f2f2','bg':self.surface,
+                'activefg':self.color_white,'activebg':self.hover_strong,
             },**kw})
 
     def add_link(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_link(pos,*arg,**{
             **{
                 'fg':self.accent_light,
-                'activefg':self.accent_light,'activebg':'#2d2d2d',
+                'activefg':self.accent_light,'activebg':ctl[0],
             },**kw})
 
     def add_waitbar1(self,pos,*arg,**kw):
@@ -156,51 +199,53 @@ class TinUIDark(TinUITheme):
     def add_labelframe(self,uids:tuple,*arg,**kw):
         return self.ui.add_labelframe(uids,*arg,**{
             **{
-                'fg':'#1D1D1D','bg':'#202020',
+                'fg':self.panel_line,'bg':self.color_base,
             },**kw})
 
     def add_combobox(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_combobox(pos,*arg,**{
             **{
-                'fg':'#cfcfcf','bg':'#2d2d2d','outline':'#303030',
-                'activefg':'#ffffff','activebg':'#323232','activeline':'#303030',
-                'onfg':'#cecece','onbg':'#272727','online':'#303030',
-                'listfg':'#ffffff','listactivefg':'#ffffff','listactivebg':'#383838',
-                'listonfg':'#D1D1D1','listonbg':'#343434','listsel':'#383838',
-                'scrollbg':'#2c2c2c','scrollcolor':'#9f9f9f','scrollon':'#a0a0a0',
+                'fg':self.text_dim,'bg':ctl[0],'outline':self.control_line,
+                'activefg':self.color_white,'activebg':ctl[1],'activeline':self.control_line,
+                'onfg':self.text_press,'onbg':ctl[2],'online':self.control_line,
+                'listfg':self.color_white,'listactivefg':self.color_white,'listactivebg':self.list_active,
+                'listonfg':'#D1D1D1','listonbg':self.press_gray,'listsel':self.list_active,
+                'scrollbg':self.color_layer2,'scrollcolor':self.scroll_gray,'scrollon':self.scroll_on,
             },**kw})
 
     def add_progressbar(self,pos,*arg,**kw):
         return self.ui.add_progressbar(pos,*arg,**{
             **{
-                'fg':'#9a9a9a','bg':self.accent_color,'back':'#202020',
+                'fg':self.text_gray,'bg':self.accent_color,'back':self.color_base,
                 'fontc':'#0000ff',
             },**kw})
 
     def add_table(self,pos,*arg,**kw):
         return self.ui.add_table(pos,*arg,**{
             **{
-                'outline':'#9a9a9a','fg':'#ffffff','bg':'#2d2d2d',
-                'headbg':'#202020',
+                'outline':self.text_gray,'fg':self.color_white,'bg':'#2d2d2d',
+                'headbg':self.color_base,
             },**kw})
 
     def add_onoff(self,pos,*arg,**kw):
         return self.ui.add_onoff(pos,*arg,**{
             **{
-                'fg':'#cccccc','bg':'#1d1d1d',
-                'activefg':'#cfcfcf','activebg':'#2a2a2a',
-                'onactivefg':'#000000','onactivebg':self.accent_dark,
-                'onfg':'#000000','onbg':self.accent_color,
+                'fg':'#cccccc','bg':self.panel_line,
+                'activefg':self.text_dim,'activebg':self.hover_gray,
+                'onactivefg':self.color_black,'onactivebg':self.accent_dark,
+                'onfg':self.color_black,'onbg':self.accent_color,
             },**kw})
 
     def add_spinbox(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_spinbox(pos,*arg,**{
             **{
-              'fg':'#ffffff','bg':'#2d2d2d','line':'#303030',
-              'activefg':'#c0c0c0','activebg':'#323232',
-              'boxfg':'#cfcfcf','boxbg':'#2c2c2c',
-              'boxactivefg':'#d2d2d2','boxactivebg':'#383838',
-              'onfg':'#9f9f9f','onbg':'#343434',
+              'fg':self.color_white,'bg':ctl[0],'line':self.control_line,
+              'activefg':'#c0c0c0','activebg':ctl[1],
+              'boxfg':self.text_dim,'boxbg':self.color_layer2,
+              'boxactivefg':'#d2d2d2','boxactivebg':self.list_active,
+              'onfg':self.scroll_gray,'onbg':self.press_gray,
             },**kw})
 
     def add_image(self,pos,*arg,**kw):
@@ -209,7 +254,7 @@ class TinUIDark(TinUITheme):
     def add_scalebar(self,pos,*arg,**kw):
         return self.ui.add_scalebar(pos,*arg,**{
             **{
-                'fg':self.accent_color,'bg':'#9a9a9a','activefg':self.accent_dark,
+                'fg':self.accent_color,'bg':self.text_gray,'activefg':self.accent_dark,
                 'buttonbg':'#454545','buttonoutline':'#353535',
             },**kw})
 
@@ -223,9 +268,9 @@ class TinUIDark(TinUITheme):
     def add_menubar(self,uid,*arg,**kw):
         return self.ui.add_menubar(uid,*arg,**{
             **{
-                'fg':'#ffffff','bg':'#2c2c2c','line':'#3d3d3d',
-                'activefg':'#ffffff','activebg':'#383838','activeline':'#383838',
-                'onfg':'#ffffff','onbg':'#343434','online':'#343434',
+                'fg':self.color_white,'bg':self.color_layer2,'line':'#3d3d3d',
+                'activefg':self.color_white,'activebg':self.list_active,'activeline':self.list_active,
+                'onfg':self.color_white,'onbg':self.press_gray,'online':self.press_gray,
             },**kw})
 
     def add_tooltip(self,uid,*arg,**kw):
@@ -237,30 +282,31 @@ class TinUIDark(TinUITheme):
     def add_waitbar3(self,pos,*arg,**kw):
         return self.ui.add_waitbar3(pos,*arg,**{
             **{
-                'fg':self.accent_color,'bg':'#202020','okcolor':self.accent_color,
+                'fg':self.accent_color,'bg':self.color_base,'okcolor':self.accent_color,
             },**kw})
 
     def add_textbox(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_textbox(pos,*arg,**{
             **{
-                'fg':'#ffffff','bg':'#2d2d2d',
-                'outline':'#9a9a9a','onoutline':self.accent_color,
-                'scrollbg':'#2e2e2e','scrollcolor':'#9f9f9f','scrollon':'#a0a0a0',
+                'fg':self.color_white,'bg':ctl[0],
+                'outline':self.text_gray,'onoutline':self.accent_color,
+                'scrollbg':self.scroll_bg,'scrollcolor':self.scroll_gray,'scrollon':self.scroll_on,
             },**kw})
 
     def add_scrollbar(self,pos,widget,*arg,**kw):
         return self.ui.add_scrollbar(pos,widget,*arg,**{
             **{
-                'bg':'#2e2e2e','color':'#9f9f9f','oncolor':'#a0a0a0',
+                'bg':self.scroll_bg,'color':self.scroll_gray,'oncolor':self.scroll_on,
             },**kw})
 
     def add_listbox(self,pos,*arg,**kw):
         return self.ui.add_listbox(pos,*arg,**{
             **{
-                'bg':'#2b2b2b','fg':'white',
-                'activefg':'#ffffff','activebg':'#373737',
-                'onfg':'#ffffff','onbg':'#333333','sel':self.accent_dark,
-                'scrollbg':'#2e2e2e','scrollcolor':'#9f9f9f','scrollon':'#a0a0a0',
+                'bg':self.surface,'fg':'white',
+                'activefg':self.color_white,'activebg':self.hover_strong,
+                'onfg':self.color_white,'onbg':'#333333','sel':self.accent_dark,
+                'scrollbg':self.scroll_bg,'scrollcolor':self.scroll_gray,'scrollon':self.scroll_on,
             },**kw})
 
     # def add_canvas(self,pos,*arg,**kw):
@@ -273,209 +319,221 @@ class TinUIDark(TinUITheme):
     def add_ui(self,pos,*arg,**kw):
         return self.ui.add_ui(pos,*arg,**{
             **{
-                'bg':'#272727',
-                'scrollbg':'#272727','scrollcolor':'#9d9d9d','scrollon':'#9f9f9f',
+                'bg':self.color_layer,
+                'scrollbg':self.color_layer,'scrollcolor':'#9d9d9d','scrollon':self.scroll_gray,
             },**kw})
-    
+
     def add_pipspager(self,pos,*arg,**kw):
         return self.ui.add_pipspager(pos,*arg,**{
             **{
-                'bg':'#202020','fg':'#9a9a9a',
-                'buttonfg':'#9f9f9f','buttonbg':'#2c2c2c',
-                'activefg':'#cfcfcf','activebg':'#2c2c2c',
-                'buttononfg':'#cfcfcf','buttononbg':'#2c2c2c',
+                'bg':self.color_base,'fg':self.text_gray,
+                'buttonfg':self.scroll_gray,'buttonbg':self.color_layer2,
+                'activefg':self.text_dim,'activebg':self.color_layer2,
+                'buttononfg':self.text_dim,'buttononbg':self.color_layer2,
             },**kw})
 
     def add_notebook(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_notebook(pos,*arg,**{
             **{
-                'color':'#202020','fg':'#cccccc','bg':'#202020',
-                'activefg':'#cfcfcf','activebg':'#2d2d2d',
-                'onfg':'#ffffff','onbg':'#282828',
-                'scrollbg':'#2e2e2e','scrollcolor':'#9f9f9f','scrollon':'#a0a0a0',
-                'buttonfg':'#cccccc','buttonbg':'#202020',
-                'buttonactivefg':'#cfcfcf','buttonactivebg':'#2d2d2d',
-                'buttononfg':'#cfcfcf','buttononbg':'#292929',
+                'color':self.color_base,'fg':'#cccccc','bg':self.color_base,
+                'activefg':self.text_dim,'activebg':ctl[0],
+                'onfg':self.color_white,'onbg':'#282828',
+                'scrollbg':self.scroll_bg,'scrollcolor':self.scroll_gray,'scrollon':self.scroll_on,
+                'buttonfg':'#cccccc','buttonbg':self.color_base,
+                'buttonactivefg':self.text_dim,'buttonactivebg':ctl[0],
+                'buttononfg':self.text_dim,'buttononbg':self.press_soft,
             },**kw})
 
     def add_ratingbar(self,pos,*arg,**kw):
         return self.ui.add_ratingbar(pos,*arg,**{
             **{
-                'fg':'#cccccc','bg':'#202020',
+                'fg':'#cccccc','bg':self.color_base,
                 'onfg':self.accent_color,'onbg':self.accent_color,
             },**kw})
 
     def add_radiobox(self,pos,*arg,**kw):
         return self.ui.add_radiobox(pos,*arg,**{
             **{
-                'fontfg':'#ffffff','fg':'#939393','bg':'#2a2a2a',
-                'activefg':'#959595','activebg':'#2a2a2a',
-                'onfg':self.accent_color,'onbg':'#000000',
+                'fontfg':self.color_white,'fg':'#939393','bg':self.hover_gray,
+                'activefg':'#959595','activebg':self.hover_gray,
+                'onfg':self.accent_color,'onbg':self.color_black,
             },**kw})
 
     def add_notecard(self,pos,*arg,**kw):
         return self.ui.add_notecard(pos,*arg,**{
             **{
-                'tfg':'#ffffff','tbg':'#2b2b2b','fg':'#ffffff',
-                'bg':'#272727','sep':'#1d1d1d',
+                'tfg':self.color_white,'tbg':self.surface,'fg':self.color_white,
+                'bg':self.color_layer,'sep':self.panel_line,
             },**kw})
 
     def add_pivot(self,pos,*arg,**kw):
         return self.ui.add_pivot(pos,*arg,**{
             **{
-                'fg':'#ffffff','bg':'',
+                'fg':self.color_white,'bg':'',
                 'activefg':'#cccccc','activecolor':self.accent_color,
                 'onfg':'#969696','onbg':'',
             },**kw})
 
     def add_button2(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_button2(pos,*arg,**{
             **{
-                'fg':'#ffffff','bg':'#2d2d2d',
-                'activefg':'#ffffff','activebg':'#323232',
-                'line':'#303030','linew':1,'activeline':'#202020',
-                'onfg':'#cecece','onbg':'#272727','online':'#303030',
+                'fg':self.color_white,'bg':ctl[0],
+                'activefg':self.color_white,'activebg':ctl[1],
+                'line':self.control_line,'linew':1,'activeline':self.color_base,
+                'onfg':self.text_press,'onbg':ctl[2],'online':self.control_line,
             },**kw})
-    
+
     def add_accentbutton(self,pos,*arg,**kw):
         return self.ui.add_accentbutton(pos,*arg,**{
             **{
-                'fg':'#000000','bg':self.accent_color,
-                'activefg':'#000000','activebg':self.accentb_ab,
+                'fg':self.color_black,'bg':self.accent_color,
+                'activefg':self.color_black,'activebg':self.accentb_ab,
                 'line':self.accentb_l,'linew':1,'activeline':self.accentb_al,
                 'onfg':'#215069','onbg':self.accentb_ol,'online':self.accentb_ol,
             },**kw})
-    
+
     def add_warningbutton(self,pos,*arg,**kw):
         return self.ui.add_warningbutton(pos,*arg,**{
             **{
-                'fg':'#000000','bg':'#FF99A4',
-                'activefg':'#000000','activebg':"#F57F90",
+                'fg':self.color_black,'bg':'#FF99A4',
+                'activefg':self.color_black,'activebg':"#F57F90",
                 'line':"#FC8290",'linew':1,'activeline':"#BD233A",
                 'onfg':"#751F2C",'onbg':"#E96F81",'online':"#D83C5E",
             },**kw})
-    
+
     def add_toolbutton(self,pos,*arg,**kw):
+        ctl = self._ctl()
+        plane = self.layer_bg(self.current_layer() - 1) or self.color_base
         return self.ui.add_toolbutton(pos,*arg,**{
             **{
-                'fg':'#FFFFFF','bg':'#202020',
-                'activefg':'#FFFFFF','activebg':'#2D2D2D',
-                'line':'#202020','linew':1,'activeline':'#2D2D2D',
-                'onfg':'#CECECE','onbg':'#292929','online':'#292929',
+                'fg':self.color_white,'bg':plane,
+                'activefg':self.color_white,'activebg':ctl[0],
+                'line':plane,'linew':1,'activeline':ctl[0],
+                'onfg':self.text_press,'onbg':self.press_soft,'online':self.press_soft,
             },**kw})
 
     def add_expander(self,pos,*arg,**kw):
         return self.ui.add_expander(pos,*arg,**{
             **{
-                'tfg':'#ffffff','tbg':'#2b2b2b',
-                'bg':'#272727','sep':'#1d1d1d',
-                'buttonfg':'#ffffff','buttonbg':'#2b2b2b','buttonline':'#2b2b2b',
-                'activefg':'#ffffff','activebg':'#373737','activeline':'#373737',
-                'onfg':'#ffffff','onbg':'#333333','online':'#333333',
+                'tfg':self.color_white,'tbg':self.surface,
+                'bg':self.color_layer,'sep':self.panel_line,
+                'buttonfg':self.color_white,'buttonbg':self.surface,'buttonline':self.surface,
+                'activefg':self.color_white,'activebg':self.hover_strong,'activeline':self.hover_strong,
+                'onfg':self.color_white,'onbg':'#333333','online':'#333333',
             },**kw})
 
     def add_waitframe(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_waitframe(pos,*arg,**{
             **{
-                'fg':'#2d2d2d','bg':'#323232',
+                'fg':ctl[0],'bg':ctl[1],
             },**kw})
 
     def add_listview(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_listview(pos,*arg,**{
             **{
-                'bg':'#202020','activebg':'#2d2d2d','oncolor':self.accent_color,
-                'scrobg':'#2e2e2e','scroc':'#9a9a9a','scrooc':'#9f9f9f',
+                'bg':self.color_base,'activebg':ctl[0],'oncolor':self.accent_color,
+                'scrobg':self.scroll_bg,'scroc':self.text_gray,'scrooc':self.scroll_gray,
             },**kw})
 
     def add_treeview(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_treeview(pos,*arg,**{
             **{
-                'fg':'#ffffff','bg':'#202020',
-                'activefg':'#ffffff','activebg':'#2d2d2d',
-                'onfg':'#cecece','onbg':'#292929',
-                'selfg':'#ffffff','selbg':'#2d2d2d',
+                'fg':self.color_white,'bg':self.color_base,
+                'activefg':self.color_white,'activebg':ctl[0],
+                'onfg':self.text_press,'onbg':self.press_soft,
+                'selfg':self.color_white,'selbg':ctl[0],
                 'oncolor':self.accent_color,'signcolor':'#9f9f9f',
             },**kw})
 
     def add_togglebutton(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_togglebutton(pos,*arg,**{
             **{
-                'fg':'#ffffff','bg':'#2d2d2d','line':"#303030",
-                'activefg':'#ffffff','activebg':'#323232','activeline':'#303030',
-                'onfg':'#000000','onbg':self.accent_color,'online':self.accent_dark,
-                'onactivefg':'#000000','onactivebg':self.accentb_ab,'onactiveline':self.accentb_al,
+                'fg':self.color_white,'bg':ctl[0],'line':self.control_line,
+                'activefg':self.color_white,'activebg':ctl[1],'activeline':self.control_line,
+                'onfg':self.color_black,'onbg':self.accent_color,'online':self.accent_dark,
+                'onactivefg':self.color_black,'onactivebg':self.accentb_ab,'onactiveline':self.accentb_al,
             },**kw})
 
     def add_picker(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_picker(pos,*arg,**{
             **{
-                'fg':'#cfcfcf','bg':'#2d2d2d','outline':'#3c3c3c',
-                'activefg':'#ffffff','activebg':'#323232',
-                'onfg':'#000000','onbg':self.accent_color,
-                'buttonfg':'#ffffff','buttonbg':'#2d2d2d',
-                'buttonactivefg':'#ffffff','buttonactivebg':'#383838',
-                'buttononfg':'#ffffff','buttononbg':'#343434',
+                'fg':self.text_dim,'bg':ctl[0],'outline':'#3c3c3c',
+                'activefg':self.color_white,'activebg':ctl[1],
+                'onfg':self.color_black,'onbg':self.accent_color,
+                'buttonfg':self.color_white,'buttonbg':ctl[0],
+                'buttonactivefg':self.color_white,'buttonactivebg':self.list_active,
+                'buttononfg':self.color_white,'buttononbg':self.press_gray,
             },**kw})
-    
+
     def add_menubutton(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_menubutton(pos,*arg,**{
             **{
-                'fg':"#ffffff",'bg':'#2d2d2d','line':'#3d3d3d',
-                'activefg':'#ffffff','activebg':'#323232','activeline':'#202020',
-                'onfg':'#cecece','onbg':'#272727','online':'#303030',
-                'menuonfg':'#ffffff','menuonbg':'#383838','menuonline':'#383838',
+                'fg':self.color_white,'bg':ctl[0],'line':'#3d3d3d',
+                'activefg':self.color_white,'activebg':ctl[1],'activeline':self.color_base,
+                'onfg':self.text_press,'onbg':ctl[2],'online':self.control_line,
+                'menuonfg':self.color_white,'menuonbg':self.list_active,'menuonline':self.list_active,
             },**kw})
-    
+
     def add_barbutton(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_barbutton(pos,*arg,**{
             **{
-                'fg':'#ffffff','bg':'#202020',
-                'line':'#202020',
-                'activefg':'#cecece','activebg':'#2d2d2d',
-                'onfg':'#cecece','onbg':'#292929',
-                'online':'#292929','sepcolor':'#e5e5e5',
+                'fg':self.color_white,'bg':self.color_base,
+                'line':self.color_base,
+                'activefg':self.text_press,'activebg':ctl[0],
+                'onfg':self.text_press,'onbg':self.press_soft,
+                'online':self.press_soft,'sepcolor':'#e5e5e5',
             },**kw})
 
     def add_flyout(self,fid,*arg,**kw):
         return self.ui.add_flyout(fid,*arg,**{
             **{
-                'line':'#b0b0b0','bg':'#2c2c2c',
+                'line':'#b0b0b0','bg':self.color_layer2,
             },**kw})
 
     def add_back(self,pos,*arg,**kw):
         return self.ui.add_back(pos,*arg,**{
             **{
-                'fg':'#202020','bg':'#202020',
+                'fg':self.color_base,'bg':self.color_base,
             },**kw})
-    
+
     def add_breadcrumb(self,pos,*arg,**kw):
         return self.ui.add_breadcrumb(pos,*arg,**{
             **{
-                'fg':'#ffffff','bg':'#202020','activefg':'#cccccc'
+                'fg':self.color_white,'bg':self.color_base,'activefg':'#cccccc'
             },**kw})
-    
+
     def add_segmentbutton(self,pos,*arg,**kw):
         return self.ui.add_segmentbutton(pos,*arg,**{
             **{
-                'fg':'#FFFFFF','bg':'#1D1D1D',
-                'activefg':'#FFFFFF','activebg':'#2A2A2A',
-                'onbg':'#2A2A2A',
-                'line':'#303030','sign':self.accent_color
+                'fg':self.color_white,'bg':self.panel_line,
+                'activefg':self.color_white,'activebg':self.hover_gray,
+                'onbg':self.hover_gray,
+                'line':self.control_line,'sign':self.accent_color
         },**kw})
 
     def add_navigation(self,pos,*arg,**kw):
+        ctl = self._ctl()
         return self.ui.add_navigation(pos,*arg,**{
             **{
-                'fg':'#FFFFFF','bg':'#202020',
-                'activefg':'#FFFFFF','activebg':'#2d2d2d',
-                'onfg':'#FFFFFF','onbg':'#2d2d2d','oncolor':self.accent_color
+                'fg':self.color_white,'bg':self.color_base,
+                'activefg':self.color_white,'activebg':ctl[0],
+                'onfg':self.color_white,'onbg':ctl[0],'oncolor':self.accent_color
             },**kw})
 
     def add_labels(self,pos,*arg,**kw):
         return self.ui.add_labels(pos,*arg,**{
             **{
-                'fg':'#ffffff','bg':'#343434',
-                'activefg':'#ffffff','activebg':'#3a3a3a',
+                'fg':self.color_white,'bg':self.press_gray,
+                'activefg':self.color_white,'activebg':'#3a3a3a',
                 'outline':'#434343'
             },
             **kw

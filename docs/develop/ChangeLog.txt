@@ -10,6 +10,7 @@
 2026-
 1. 改进checkbutton标识符
 2. 改进notebook翻页交互
+3. TinUIPanel与TinUITheme引入层级配色体系
 
 ==========6.40==========
 2026-11-13

@@ -222,3 +222,28 @@ class PanelSash(BasePanel):
 - 当相邻元素为固定尺寸时，调整尺寸；
 - 均为权重时，调整权重系数；
 - 权重与固定尺寸相邻，则调整尺寸。
+
+---
+
+## 面板层级 level
+
+`TinUITheme` 提供了可选的配色计算模型，未配置模型令牌的主题行为不变。
+
+启用模型的主题（如 `TinUILight`）通过计算 `LayerFillColorDefault`（α=0.5）沿层级叠加得到 `background_colors`，暗外框为 0 号位：
+
+`[e9（基底×(1−4%)）, f3（基底）, f9, fc, fe, ff]`
+
+- `level`::面板的层级提示。未声明时按嵌套深度（根面板为 1，子面板依次 +1）；声明时必须为非负整数。
+- 面板 `bg` 缺省时，TinUIXml 向主题查询 `layer_bg(level−1)` 作为层背景色；令牌未配置时保持缺省 `''`。
+- 创建面板子树内的控件时，TinUIXml 会将该面板层级压入主题上下文（`push_layer_context`），创建完成后恢复；启用计算模型的主题（如 `TinUILight`）可按层级取按钮三态色。
+
+```xml
+<tinui layout='panel' root='horizon' spacing='5' level='1'>
+  <child size='150' min_size='50'>
+    <verticalpanel level='2'>   <!-- bg 缺省 => layer_bg(1) = #f9f9f9 -->
+      <child weight='1'><button2 text='按钮'/></child>   <!-- 位于 level 2 平面 => #fdfdfd / #f9f9f9 -->
+    </verticalpanel>
+  </child>
+  <child weight='1'><cardpanel><child><paragraph text='卡片'/></child></cardpanel></child>
+</tinui>
+```

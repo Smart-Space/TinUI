@@ -11,6 +11,7 @@ TinUIXml 面板布局模式测试
 - clean() 后无面板残留，且不误删开发者自己的 <Configure> 绑定
 - 流程模式（<line>）回归
 - 若干非法结构的报错
+- 主题计算模型层级（level）：缺省 bg、嵌套深度、显式 level、非法 level
 
 运行：
     python tuxmlpanel.py          # 自动测试后退出
@@ -261,6 +262,75 @@ def test_errors(root):
     b.destroy()
 
 
+# ========== 主题层级（配色计算模型）用例 ==========
+LEVEL_XML = """
+<tinui layout='panel' root='horizon' spacing='0'>
+  <child size='10'>
+    <verticalpanel>
+      <child><button2 text='lvl2-button'/></child>
+    </verticalpanel>
+  </child>
+</tinui>
+"""
+
+LEVEL_EXPLICIT_XML = """
+<tinui layout='panel' root='vertical' level='4'>
+  <child>
+    <horizonpanel level='2'>
+      <child><paragraph text='a'/></child>
+    </horizonpanel>
+  </child>
+</tinui>
+"""
+
+
+def test_panel_level(root):
+    """面板层级：主题未启用计算模型时 bg 保持缺省 ''；启用后按嵌套深度取层背景；显式 level 覆盖；非法 level 报错"""
+    from theme.tinuilight import TinUILight
+
+    # 无主题：缺省 bg 保持 ''（现有行为）
+    b0, x0 = make_tinui(root)
+    x0.loadxml(VERTICAL_XML)
+    root.update()
+    assert x0._panel_root.bg == '', "无主题时面板缺省 bg 应为 ''"
+    x0.clean()
+    b0.destroy()
+
+    # 启用计算模型的主题
+    b = BasicTinUI(root, bg="white")
+    b.set_scale(1.0)
+    b.pack(fill="both", expand=True)
+    root.update()
+    theme = TinUILight(b)
+    xml = TinUIXml(theme)
+    xml.loadxml(LEVEL_XML)
+    root.update()
+    vp = xml._panel_root.children[0][0]
+    assert str(xml._panel_root.bg).lower() == '#f3f3f3', "根面板 level=1 => 基底层 f3"
+    assert str(vp.bg).lower() == '#f9f9f9', "嵌套面板 level=2 => 一层 f9"
+    assert theme.current_layer() == 1, "loadxml 结束后主题层级上下文应恢复"
+    xml.clean()
+
+    xml2 = TinUIXml(theme)
+    xml2.loadxml(LEVEL_EXPLICIT_XML)
+    root.update()
+    hp = xml2._panel_root.children[0][0]
+    assert str(xml2._panel_root.bg).lower() == '#fefefe', "显式 level=4 => fe 层"
+    assert str(hp.bg).lower() == '#f9f9f9', "显式 level=2 覆盖嵌套深度"
+
+    for bad in (
+        "<tinui layout='panel' root='vertical' level='x'></tinui>",
+        "<tinui layout='panel' root='vertical' level='-1'></tinui>",
+    ):
+        try:
+            xml2.loadxml(bad)
+            raise AssertionError(f"应当抛出 ValueError: {bad}")
+        except ValueError:
+            pass
+    xml2.clean()
+    b.destroy()
+
+
 TESTS = (
     test_horizon,
     test_expand,
@@ -270,6 +340,7 @@ TESTS = (
     test_flow,
     test_replace_and_bind,
     test_errors,
+    test_panel_level,
 )
 
 

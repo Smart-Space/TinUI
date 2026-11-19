@@ -82,16 +82,103 @@ class TinUITheme(TinUIThemeBase):
     该类允许重写样式的TinUI或BasicTinUI使用TinUIXml
     """
 
+    solid_background_fill_color_base = ''   # SolidBackgroundFillColorBase，例如 '#F3F3F3'（不透明基底）
+    layer_fill_color_default = ''           # LayerFillColorDefault，例如 '#FFFFFF'
+    control_fill_color_default = ''         # ControlFillColorDefault，例如 '#FFFFFF'（按钮常态）
+    control_fill_color_secondary = ''       # ControlFillColorSecondary，例如 '#F9F9F9'（按钮 Hover）
+    control_fill_color_tertiary = ''        # ControlFillColorTertiary，例如 '#F9F9F9'（按钮 Press）
+    # 各令牌的透明度 α（以下为 Light 主题值）
+    layer_fill_color_alpha = 0.5
+    control_fill_color_default_alpha = 0.70
+    control_fill_color_secondary_alpha = 0.50
+    control_fill_color_tertiary_alpha = 0.33
+
     def __init__(self, ui, name="tinui-theme"):
         self.theme = name
         self.ui = ui
         self.bbox = ui.bbox
+        self._panel_level = 1 # 当前所在面板层级
+        self._layer_stack = [] # 层级上下文压栈，供 TinUIXml 面板模式在建树期间切换
 
     def change_theme_name(self, name: str):
         self.theme = name
 
     def get_theme(self):
         return self.theme
+
+    @staticmethod
+    def __parse_hex(hex_color):
+        # 解析 #RGB/#RRGGBB 为 (r, g, b)
+        value = str(hex_color).strip().lstrip('#')
+        if len(value) == 3:
+            value = ''.join(ch * 2 for ch in value)
+        if len(value) < 6:
+            raise ValueError(f'TinUITheme: 无法解析颜色 {hex_color!r}')
+        try:
+            return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+        except ValueError:
+            raise ValueError(f'TinUITheme: 无法解析颜色 {hex_color!r}') from None
+
+    def composite_color(self, bottom: str, fill: str, alpha: float) -> str:
+        """合成色 = round((1 − α) × 底色 + α × 填充色)"""
+        if not bottom or not fill:
+            return ''
+        br, bg_, bb = self.__parse_hex(bottom)
+        fr, fg_, fb = self.__parse_hex(fill)
+        a = min(max(float(alpha), 0.0), 1.0)
+
+        def channel(b, f):
+            return max(0, min(255, int(math.floor((1 - a) * b + a * f + 0.5))))
+
+        return f'#{channel(br, fr):02x}{channel(bg_, fg_):02x}{channel(bb, fb):02x}'
+
+    def layer_bg(self, level: int = 0) -> str:
+        """第 level 层的层背景色"""
+        level = int(level)
+        if level < 0:
+            raise ValueError('TinUITheme: level 不能为负数')
+        base = str(self.solid_background_fill_color_base).strip()
+        layer = str(self.layer_fill_color_default).strip()
+        if not base or not layer:
+            return ''
+        color = base
+        for _ in range(level):
+            color = self.composite_color(color, layer, self.layer_fill_color_alpha)
+        return color
+
+    def control_colors(self, level: int = 1):
+        """返回 (常态, Hover, Press) 按钮合成色"""
+        try:
+            level = int(level)
+        except (TypeError, ValueError):
+            raise ValueError(f'TinUITheme: level 必须是整数，收到 {level!r}') from None
+        if level < 1:
+            level = 1
+        plane = self.layer_bg(level - 1)
+        return (
+            self.composite_color(plane, self.control_fill_color_default, self.control_fill_color_default_alpha),
+            self.composite_color(plane, self.control_fill_color_secondary, self.control_fill_color_secondary_alpha),
+            self.composite_color(plane, self.control_fill_color_tertiary, self.control_fill_color_tertiary_alpha),
+        )
+
+    def push_layer_context(self, level):
+        """压入当前面板层级上下文"""
+        level = int(level)
+        if level < 1:
+            level = 1
+        self._layer_stack.append(getattr(self, '_panel_level', 1))
+        self._panel_level = level
+
+    def pop_layer_context(self):
+        """弹出面板层级上下文"""
+        if getattr(self, '_layer_stack', None):
+            self._panel_level = self._layer_stack.pop()
+        else:
+            self._panel_level = 1
+
+    def current_layer(self) -> int:
+        """当前面板层级"""
+        return getattr(self, '_panel_level', 1)
 
     def adjust_color_lightness(self, hex_color, factor):
         # 调整颜色亮度

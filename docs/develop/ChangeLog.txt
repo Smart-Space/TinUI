@@ -12,6 +12,7 @@
 2. 改进notebook翻页交互
 3. TinUIPanel与TinUITheme引入层级配色体系
 4. button添加响应按钮参数
+5. 优化TinUIXml的渲染逻辑
 
 ==========6.40==========
 2026-11-13

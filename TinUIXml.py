@@ -289,10 +289,12 @@ class TinUIXml:  # TinUI的xml渲染方式
         anchor="nw",
         ftags=None,
         ignorecmd=False,
+        origin=None,
     ):  # 根据xml的<line>逐行渲染TinUI组件，返回(起点x, 起点y, 下边缘, 右边缘)
         # x/y/padx/pady若由父<line>传入，则已是缩放后的画布值，直接沿用；
         # 仅在本层xml显式声明时再做一次缩放，避免嵌套<line>逐层放大
-        origin = self.__origin()
+        if origin is None:
+            origin = self.__origin()
         x = origin if x is None else x
         y = origin if y is None else y
         padx = origin if padx is None else padx
@@ -306,6 +308,9 @@ class TinUIXml:  # TinUI的xml渲染方式
         ftags = list(ftags) if ftags else []
         last_y = y
         linex = None  # 纵块中的最大宽度
+        line_right = None  # 追踪子项的最大右边缘
+        line_bottom = None  # 追踪子项的最大下边缘
+        has_nested_line = False  # 是否直接包含嵌套<line>，决定尾部走原查询路径
         _x = line.get("x", None)
         _x = self.__scale_value(int(_x)) if _x else x
         xendx = x = _x
@@ -318,8 +323,9 @@ class TinUIXml:  # TinUI的xml渲染方式
         ftags.append(ftag)
         for i in line.iterfind("*"):  # 只检索直接子元素
             if i.tag == "line":
+                has_nested_line = True
                 _, _, liney, newlinex = self.__load_line(
-                    i, xendx, xendy, padx, pady, allanchor, ftags, ignorecmd
+                    i, xendx, xendy, padx, pady, allanchor, ftags, ignorecmd, origin
                 )
                 xendy = max(xendy, liney)
                 last_y = max(last_y, liney)
@@ -371,6 +377,11 @@ class TinUIXml:  # TinUI的xml渲染方式
                 continue
             xendx = bbox[2] + padx  # 获取当前最大x坐标
             last_y = max(last_y, bbox[3] + pady)  # 更新当前最低y坐标
+            # 追踪子项边界
+            if line_right is None or bbox[2] > line_right:
+                line_right = bbox[2]
+            if line_bottom is None or bbox[3] > line_bottom:
+                line_bottom = bbox[3]
             # ==========
             # 进行特定控件内部xml布局
             if i.tag in ("ui", "expander"):
@@ -385,49 +396,59 @@ class TinUIXml:  # TinUI的xml渲染方式
             # 为内部组件命名
             if i.text != None:
                 self.tags[i.text.strip()] = tagall
+        if lineanchor == "" and not has_nested_line:
+            if line_bottom is None:
+                self.realui.dtag(ftag)
+                return x, y, last_y, xendx
+            xendx = line_right + padx
+            last_y = line_bottom + pady
+            self.realui.dtag(ftag)
+            return x, y, last_y, xendx
         # 根据lineanchor调整最后一行的位置
         bbox = self.realui.bbox(ftag)
         if bbox == None:
             self.realui.dtag(ftag)
             return x, y, last_y, xendx
-        xcenter = (bbox[0] + bbox[2]) / 2
-        ycenter = (bbox[1] + bbox[3]) / 2
         if lineanchor == "":
-            dx = 0
-            dy = 0
-        elif lineanchor == "nw":
-            dx = x - bbox[0]
-            dy = y - bbox[1]
-        elif lineanchor == "n":
-            dx = x - xcenter
-            dy = y - bbox[1]
-        elif lineanchor == "ne":
-            dx = x - bbox[2]
-            dy = y - bbox[1]
-        elif lineanchor == "e":
-            dx = x - bbox[2]
-            dy = y - ycenter
-        elif lineanchor == "se":
-            dx = x - bbox[2]
-            dy = y - bbox[3]
-        elif lineanchor == "s":
-            dx = x - xcenter
-            dy = y - bbox[3]
-        elif lineanchor == "sw":
-            dx = x - bbox[0]
-            dy = y - bbox[3]
-        elif lineanchor == "w":
-            dx = x - bbox[0]
-            dy = y - ycenter
-        elif lineanchor == "center":
-            dx = x - xcenter
-            dy = y - ycenter
+            xendx = bbox[2] + padx
+            last_y = bbox[3] + pady
         else:
-            raise ValueError(f"Invalid lineanchor value: {lineanchor}")
-        self.realui.move(ftag, dx, dy)
-        bbox = self.realui.bbox(ftag)
-        xendx = bbox[2] + padx
-        last_y = bbox[3] + pady
+            xcenter = (bbox[0] + bbox[2]) / 2
+            ycenter = (bbox[1] + bbox[3]) / 2
+            if lineanchor == "nw":
+                dx = x - bbox[0]
+                dy = y - bbox[1]
+            elif lineanchor == "n":
+                dx = x - xcenter
+                dy = y - bbox[1]
+            elif lineanchor == "ne":
+                dx = x - bbox[2]
+                dy = y - bbox[1]
+            elif lineanchor == "e":
+                dx = x - bbox[2]
+                dy = y - ycenter
+            elif lineanchor == "se":
+                dx = x - bbox[2]
+                dy = y - bbox[3]
+            elif lineanchor == "s":
+                dx = x - xcenter
+                dy = y - bbox[3]
+            elif lineanchor == "sw":
+                dx = x - bbox[0]
+                dy = y - bbox[3]
+            elif lineanchor == "w":
+                dx = x - bbox[0]
+                dy = y - ycenter
+            elif lineanchor == "center":
+                dx = x - xcenter
+                dy = y - ycenter
+            else:
+                raise ValueError(f"Invalid lineanchor value: {lineanchor}")
+            if dx or dy:
+                self.realui.move(ftag, dx, dy)
+                bbox = self.realui.bbox(ftag)
+            xendx = bbox[2] + padx
+            last_y = bbox[3] + pady
         self.realui.dtag(ftag)
         return x, y, last_y, xendx
 
